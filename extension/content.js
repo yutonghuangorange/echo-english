@@ -312,6 +312,12 @@
   $('settingsStop').onclick=()=>stop();
   $('backingReturnPractice').onclick=()=>{settings.close();showPage('practice',true);};
   $('practiceSettings').onclick=()=>{if(mode==='idle')settings.open('microphone','practiceSettings');};
+  $('recordingIssueSettings').onclick=()=>{if(mode!=='idle')return;settings.open('microphone','recordingIssueSettings');$('inputDevice').focus();};
+  function showRecordingIssue(error){
+    $('recordingIssueText').textContent=error.message || String(error);$('recordingIssue').hidden=false;
+  }
+  function clearRecordingIssue(){ $('recordingIssue').hidden=true;$('recordingIssueText').textContent=''; }
+
   $('captionSettings').onclick=()=>{if(mode==='idle')settings.open('captions','captionSettings');};
   const clipDialog=$('clipDialog');
   function closeClipDialog(){
@@ -702,7 +708,7 @@
   function controls() {
     $('panel').dataset.mode=mode;renderPracticeActions();renderVocalEffects();
     const busy = mode !== 'idle';
-    $('openLibrary').disabled=busy;
+    $('openLibrary').disabled=busy;$('recordingIssueSettings').disabled=busy;
     updateLeadInSettings();
     const focused=root.activeElement;
     for(const id of ['openSongRecording','takeMixDownload','assembleSong'])$(id).disabled=busy;
@@ -1678,7 +1684,15 @@
       return false;
     }
   }
-  async function record({token = ++generation, keepBusy = false,continuation=null,leadInStartOverride=null} = {}) {
+  // Keep startup errors beside the action as well as in the shared status.
+  // The operation owner prevents cancelled/old permission requests resurfacing.
+  async function record(options = {}) {
+    const token=options.token ?? ++generation,id=videoId;
+    clearRecordingIssue();
+    try{return await captureRecording({...options,token});}
+    catch(error){if(token===generation && id===videoId)showRecordingIssue(error);throw error;}
+  }
+  async function captureRecording({token, keepBusy = false,continuation=null,leadInStartOverride=null}) {
     closeWord();
     const v=video(),resolved=EchoSelection.resolve({...selectionInput(v.duration),...(continuation?{scope:'clip',index:-1,start:continuation.start,end:continuation.end}:{}),speed:1});
     const selection=continuation?{...resolved,label:`分段录唱 · ${recordingTime(continuation.start)}–${recordingTime(continuation.end)}`}:resolved;
@@ -1706,7 +1720,7 @@
       microphone:EchoMicrophone,env:globalThis,
       createMonitor:ready?()=>EchoKaraoke.createMonitor({blob:ready.blob,video:v,start:ready.start,speed:r.speed,volume:Number($('backingVolume').value),initialPosition:r.start,fadeInSeconds:preparationStart<r.start?0.2:0,pitchSemitones:pitchAtCapture,active}):null,
       createMeter:input=>EchoLiveMeter.start({stream:input,container:$('liveMeter'),canvas:$('liveMeterCanvas'),value:$('liveMeterValue'),bar:$('liveMeterBar')}),
-      onError:error=>{if(recordingSession===session && id===videoId){stop();status(error.message);}},
+      onError:error=>{if(recordingSession===session && id===videoId){stop();showRecordingIssue(error);status(error.message);}},
       onComplete:async result=>{
         v.removeEventListener('timeupdate',observePosition);
         v.removeEventListener('waiting',onWaiting);v.removeEventListener('playing',onPlaying);
@@ -1728,7 +1742,7 @@
     });
     recordingSession=session;recordingAttempt=attempt;
     mode='permission';controls();status('正在请求麦克风权限…');
-    if(!await session.prepare())return false;
+    if(!await session.prepare()){if(active())throw Error('录音未能启动，请在录音设置中检查麦克风后重试。');return false;}
     if(!active())return false;
     saveVideo(v);v.playbackRate=r.speed;
     if(preparationStart<r.start)session.startMeter();
@@ -2388,6 +2402,7 @@
     backingRestoreRequest++;
     restoringBacking = false;
     karaokeIssue = '';
+    clearRecordingIssue();
     activity = 'speech';qualityPreferences={speech:'standard',sing:'standard'};modelPreferences={speech:EchoKaraoke.DEFAULT_MODEL,sing:EchoKaraoke.DEFAULT_MODEL};recordingPlaybackPreferences={speech:'silent',sing:'backing'};scopePreferences={speech:'clip',sing:'whole'};paragraphFirst=0;paragraphLast=1;assemblyChoicesByActivity={speech:[],sing:[]};vocalReverb=EchoVocalEffects.normalize();monitorReverb=false;backingPitch=0;renderBackingPitch();
     captionAvailability='unknown';captionTracks=[];captionListRequest++;captionSource='auto';captionSourceName='';loadedCaptionSource='';renderCaptionSources();
     $('contentLanguage').value = 'auto';

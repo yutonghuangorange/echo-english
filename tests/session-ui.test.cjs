@@ -3454,3 +3454,31 @@ test('resizing the version strip keeps the selected version visible without chan
   strip.clientWidth=0;strip.scrollLeft=5;resized([{target:strip}]);assert.equal(strip.scrollLeft,5);
   (await storage.ready).close();
 });
+
+
+for(const failure of ['NotFoundError','NotAllowedError','OverconstrainedError'])test(`recording startup ${failure} stays visible beside the record button with a settings recovery link`,async()=>{
+  const storage=createStorage(new IDBFactory());let fail=true,requested=0;
+  const video=leadInVideo({hold:true});
+  class MediaRecorder{static isTypeSupported(){return true;}constructor(){this.state='inactive';this.mimeType='audio/webm';}start(){this.state='recording';}stop(){this.state='inactive';this.ondataavailable({data:new Blob(['voice'])});queueMicrotask(()=>this.onstop());}}
+  const {nodes}=await mount(storage,{video,globals:{...(failure==='OverconstrainedError'?{window:{addEventListener(){},speechSynthesis:{cancel(){}},localStorage:{getItem:key=>key==='echo-microphone-v1'?JSON.stringify({inputDeviceId:'disconnected-usb'}):null,setItem(){}}}}:{}),MediaRecorder,navigator:{mediaDevices:{async getUserMedia(){requested++;if(fail)throw Object.assign(Error('device failure'),{name:failure});return {getTracks:()=>[{stop(){}}]};}}},requestAnimationFrame:fn=>setTimeout(fn,1),cancelAnimationFrame:clearTimeout}});
+  await nodes.get('record').onclick();
+  assert.equal(nodes.get('panel').dataset.mode,'idle');assert.equal(nodes.get('record').disabled,false);
+  assert.equal(nodes.get('recordingIssue').hidden,false);assert.match(nodes.get('recordingIssueText').textContent,failure==='NotAllowedError'?/权限/:/麦克风/);
+  assert.equal(nodes.get('recordingIssueText').textContent,nodes.get('status').textContent);
+  nodes.get('recordingIssueSettings').onclick();assert.equal(nodes.get('settingsDialog').open,true);assert.equal(nodes.get('settings-microphone').hidden,false);
+  nodes.get('closeSettings').onclick();fail=false;
+  const pending=nodes.get('record').onclick();await waitUntil(()=>video.plays.length===1);
+  assert.equal(nodes.get('recordingIssue').hidden,true);assert.equal(requested,2);
+  nodes.get('stop').onclick();await pending;
+  (await storage.ready).close();
+});
+
+
+test('a cancelled microphone request cannot show a stale recording error',async()=>{
+  const storage=createStorage(new IDBFactory());let rejectPermission;
+  const {nodes}=await mount(storage,{globals:{MediaRecorder:class {static isTypeSupported(){return true;}},navigator:{mediaDevices:{getUserMedia:()=>new Promise((resolve,reject)=>rejectPermission=reject)}}}});
+  const pending=nodes.get('record').onclick();await waitUntil(()=>!!rejectPermission);nodes.get('stop').onclick();
+  rejectPermission(Object.assign(Error('late denial'),{name:'NotAllowedError'}));await pending;
+  assert.equal(nodes.get('recordingIssue').hidden,true);assert.equal(nodes.get('panel').dataset.mode,'idle');
+  (await storage.ready).close();
+});
