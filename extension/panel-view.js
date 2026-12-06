@@ -96,7 +96,7 @@
     .panel[data-short-height="true"] #practiceDock :is(#original,#replay,#record){padding:8px 10px;min-height:38px}
     .panel[data-compact-height="true"]:has(#page-practice:not([hidden])){overflow-y:auto}
     .panel[data-compact-height="true"] .pages:has(#page-practice:not([hidden])){flex:none;overflow:visible}
-    .pages:has(#page-practice:not([hidden])){--page-padding:12px;padding:12px 20px}.clip-selector-row{display:flex;gap:6px;align-items:center;margin:0 0 12px}.clip-selector-row select{min-width:0;flex:1}.clip-selector-row button{font-size:10px;padding:9px 7px;flex:0 0 auto}#clipBounds{margin-bottom:0}
+    .pages:has(#page-practice:not([hidden])){--page-padding:12px;padding:12px 20px}.clip-selector-row{display:flex;gap:6px;align-items:center;margin:0 0 12px}.clip-selector-row select{min-width:0;flex:1}.clip-selector-row button{font-size:11px;padding:9px 7px;flex:0 0 auto}#clipBounds{margin-bottom:0}
     .cue-card{padding:12px}.panel[data-mode="idle"] .caption-context{display:none}.panel[data-mode="idle"] .caption{min-height:44px;padding:8px 0 10px}.panel[data-mode="idle"] .cue-card{margin-bottom:0}
     .pages:has(#page-practice:not([hidden])){display:flex;flex-direction:column}
     #page-practice{display:flex;flex-direction:column;flex:1 0 auto;gap:0}
@@ -142,7 +142,7 @@
         </div>
 
           <div id="clipBounds">
-          <div class="clip-selector-row"><label class="scope-label" for="clipCue">选择句子</label><select id="clipCue" aria-label="当前片段的句子"></select><button id="adjustClipBounds" aria-haspopup="dialog" title="微调当前片段时间"><span id="clipSummary">0.0–5.0 秒</span> ✎</button></div>
+          <div class="clip-selector-row"><label class="scope-label" for="clipCue">选择句子</label><select id="clipCue" aria-label="当前片段的句子"></select><button id="adjustClipBounds" aria-haspopup="dialog" title="调整当前片段的起点和终点" aria-describedby="clipTimingHint"><span id="clipSummary">调整时间</span></button></div><p id="clipTimingHint" class="hint" role="status" hidden></p>
 
           </div>
 

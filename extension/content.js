@@ -198,7 +198,7 @@
   let captionTracks=[],captionListRequest=0,captionSource='auto',captionSourceName='',loadedCaptionSource='';
   const captionClient=EchoCaptionTracks.createClient();
   let captionVideo = null, captionSignature = '', captionGhost = null;
-  const captionEvents = ['timeupdate','seeking','seeked','play','pause','ended'];
+  const captionEvents = ['timeupdate','seeking','seeked','play','pause','ended','loadedmetadata','durationchange','emptied'];
   let savedBackings = [], activeKaraokeJob = null, songTake = null;
   let backingRestoreRequest=0, restoringBacking=false, karaokeIssue='';
   let backingOutput=null,leadInOutput=null,recordingReferenceOutput=null;
@@ -328,7 +328,7 @@
   $('closeClipDialog').onclick=$('doneClipDialog').onclick=closeClipDialog;
   clipDialog.oncancel=event=>{event.preventDefault();closeClipDialog();};
   $('adjustClipBounds').onclick=()=>{
-    if(mode!=='idle')return;
+    if(mode!=='idle' || $('adjustClipBounds').disabled)return;
     $('clipDialogStatus').textContent='';
     if(!clipDialog.open){if(clipDialog.showModal)clipDialog.showModal();else clipDialog.open=true;}
     $('start').focus();
@@ -402,11 +402,19 @@
   }
   function updateSummaries() {
     updateSettingsSummaries();
-    const selection=selectionState();
-    const r=selection.value?.range;
-    const label=$('practiceScope').value==='whole'?(isSinging()?'整首 · ':'整段 · '):isParagraph()?`第 ${paragraphFirst+1}–${paragraphLast+1} 句 · `:'';
-    $('clipSummary').textContent = r?`${label}${r.start.toFixed(1)}–${r.end.toFixed(1)} 秒`:selection.error.message;
+    renderClipTiming();
     updateBackingControls();
+  }
+  function renderClipTiming(){
+    const media=document.querySelector('video.html5-main-video'),duration=media?.duration;
+    const ready=Number.isFinite(duration) && duration>0;
+    const selection=selectionState(),r=selection.value?.range;
+    const label=$('practiceScope').value==='whole'?(isSinging()?'整首 · ':'整段 · '):isParagraph()?`第 ${paragraphFirst+1}–${paragraphLast+1} 句 · `:'';
+    $('clipSummary').textContent=r?`调整时间 · ${label}${r.start.toFixed(1)}–${r.end.toFixed(1)} 秒`:'调整时间';
+    const hint=ready?(r?'':`${selection.error.message} 点击「调整时间」修改。`):duration===Infinity?'直播暂不支持片段练习，请选择普通视频。':'视频尚未就绪。可先播放视频，加载完成后即可调整起止时间。';
+    $('clipTimingHint').textContent=hint;$('clipTimingHint').hidden=!hint;
+    $('adjustClipBounds').disabled=mode!=='idle' || !ready;
+    $('adjustClipBounds').title=ready?'调整当前片段的起点和终点':duration===Infinity?'直播不支持片段时间调整':'视频加载完成后可调整起止时间';
   }
   function isSinging() {return activity==='sing';}
   function recordingPlayback(){return recordingPlaybackPreferences[activity];}
@@ -758,6 +766,7 @@
     $('songReadinessRow').hidden=recording;
     $('songResult').hidden=!isSinging() || !songTake;
     for (const id of ['useHeadphoneSettings','sidetoneMode','sidetoneEnabled','sidetoneVolume','inputDevice','detectInputs','paragraphFirst','paragraphLast','recordingQuality','echoCancellation','autoGainControl','manualGainDb','captionSource','refreshCaptionTracks','contentLanguage','captionLayout','activityMode','read','import','openCaptionSetup','openLanguageSettings','prepareBacking','practiceScope','recordingPlayback','backingVolume','prev','next','markStart','markEnd','original','speed','start','end','leadInMode','leadInSeconds','record','startEarlier','startLater','endEarlier','endLater','loop','loopCount','autoPractice','prepSeconds','autoNext']) $(id).disabled = busy;
+    renderClipTiming();
     if(isParagraph())for(const id of ['start','end','markStart','markEnd','startEarlier','startLater','endEarlier','endLater'])$(id).disabled=true;
     $('autoNext').disabled=busy || $('practiceScope').value!=='clip';
     $('autoNextOption').hidden=$('practiceScope').value!=='clip';
@@ -2047,7 +2056,10 @@
     if(captionVideo)captionEvents.forEach(name=>captionVideo.removeEventListener(name,onCaptionTime));
     captionVideo=null;captionSignature='';
   }
-  function onCaptionTime(event) {syncCaptions(event?.type==='seeking' || event?.type==='seeked');}
+  function onCaptionTime(event) {
+    if(['loadedmetadata','durationchange','emptied'].includes(event?.type))renderClipTiming();
+    syncCaptions(event?.type==='seeking' || event?.type==='seeked');
+  }
   function syncCaptions(force=false) {
     if(subtitleEditor?.isOpen() || !$('followCaptions').checked || !captionVideo || !cues.length)return;
     if(!force && captionVideo.paused!==false && !['recording','replay','original','backing','practice','loop','compare'].includes(mode))return;

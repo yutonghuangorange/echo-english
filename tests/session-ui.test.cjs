@@ -1266,7 +1266,7 @@ test('manual input gain reaches the saved vocal recording and meter, then releas
 
 function leadInVideo({hold=false}={}){
   const events=new Map(),plays=[],seeks=[];let time=0;
-  return {duration:60,muted:true,playbackRate:1.25,plays,seeks,pause(){},emit(name){for(const fn of [...events.get(name) || []])fn();},advance(value){time=value;for(const fn of [...events.get('timeupdate') || []])fn();},
+  return {duration:60,muted:true,playbackRate:1.25,plays,seeks,pause(){},emit(name){for(const fn of [...events.get(name) || []])fn({type:name});},advance(value){time=value;for(const fn of [...events.get('timeupdate') || []])fn();},
     get currentTime(){return time;},set currentTime(value){time=value;seeks.push(value);queueMicrotask(()=>{for(const fn of events.get('seeked') || [])fn();});},
     addEventListener(name,fn){if(!events.has(name))events.set(name,new Set());events.get(name).add(fn);},
     removeEventListener(name,fn){events.get(name)?.delete(fn);},
@@ -3480,5 +3480,27 @@ test('a cancelled microphone request cannot show a stale recording error',async(
   const pending=nodes.get('record').onclick();await waitUntil(()=>!!rejectPermission);nodes.get('stop').onclick();
   rejectPermission(Object.assign(Error('late denial'),{name:'NotAllowedError'}));await pending;
   assert.equal(nodes.get('recordingIssue').hidden,true);assert.equal(nodes.get('panel').dataset.mode,'idle');
+  (await storage.ready).close();
+});
+
+
+test('clip timing uses an action label and refreshes automatically when video metadata loads',async()=>{
+  const storage=createStorage(new IDBFactory()),video=leadInVideo({hold:true});video.duration=NaN;
+  const {nodes}=await mount(storage,{video});
+  assert.equal(nodes.get('clipSummary').textContent,'调整时间');assert.equal(nodes.get('adjustClipBounds').disabled,true);
+  assert.match(nodes.get('clipTimingHint').textContent,/视频尚未就绪.*播放视频/);assert.equal(nodes.get('clipTimingHint').hidden,false);
+  nodes.get('adjustClipBounds').onclick();assert.ok(!nodes.get('clipDialog').open);
+  video.duration=60;video.emit('loadedmetadata');
+  assert.equal(nodes.get('adjustClipBounds').disabled,false);assert.match(nodes.get('clipSummary').textContent,/调整时间.*0.0–5.0/);assert.equal(nodes.get('clipTimingHint').hidden,true);
+  nodes.get('adjustClipBounds').onclick();assert.equal(nodes.get('clipDialog').open,true);nodes.get('doneClipDialog').onclick();
+  video.duration=Infinity;video.emit('durationchange');assert.equal(nodes.get('adjustClipBounds').disabled,true);assert.match(nodes.get('clipTimingHint').textContent,/直播.*普通视频/);
+  (await storage.ready).close();
+});
+
+test('invalid clip bounds keep the timing action available and explain the correction outside the button',async()=>{
+  const storage=createStorage(new IDBFactory()),{nodes}=await mount(storage);
+  nodes.get('start').value='10';nodes.get('end').value='5';nodes.get('end').onchange();
+  assert.equal(nodes.get('clipSummary').textContent,'调整时间');assert.equal(nodes.get('adjustClipBounds').disabled,false);
+  assert.match(nodes.get('clipTimingHint').textContent,/点击「调整时间」修改/);assert.equal(nodes.get('clipTimingHint').hidden,false);
   (await storage.ready).close();
 });
