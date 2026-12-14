@@ -35,6 +35,7 @@
     }
     function restore(value){
       cues=D.copy(value.cues);selected=value.selected;workflow=value.workflow;timingSlots=D.copy(value.timingSlots);pendingSlotStart=value.pendingSlotStart;markingIndex=value.markingIndex ?? -1;
+      windowStart=value.windowStart;span=value.span;$('Zoom').value=String(span);
       $('Paste').value=value.paste || '';if(workflow==='slots'){try{syncMapping();}catch{}}else{mapping=null;mappingError='';}
       stopPreview();changed();draw();
     }
@@ -89,6 +90,7 @@
       const marking=workflow==='slots',cue=cues[selected],has=D.isTimed(cue),lineCount=marking?mapping.lineCount:cues.length;
       $('Workflow').value=workflow;$('Count').textContent=marking?`${mapping.timedCount} 个区间 / ${lineCount} 行歌词`:`${cues.length} 句字幕`;
       $('Undo').disabled=!history.length;$('Redo').disabled=!future.length;
+      $('RestartTiming').disabled=!cues.some(D.isTimed) && pendingSlotStart===null;
       const overlapCount=cues.reduce((count,cue,i)=>count+(D.isTimed(cue) && D.isTimed(cues[i+1]) && cue.end>cues[i+1].start?1:0),0);
       $('TrimAllOverlaps').disabled=!overlapCount || !!mappingError;
       $('TrimAllOverlaps').textContent=overlapCount?`修复全部重叠（${overlapCount}）`:'修复全部重叠';
@@ -233,6 +235,18 @@
       changed();draw();$('List').scrollTop=Math.max(0,selected*rowHeight-rowHeight);drawList(true);
       message(markingIndex>=0?`已标好第 ${index+1} 句，已跳过标好的句子，接着标第 ${markingIndex+1} 句。`:'歌词已全部标时，可试听检查后保存。');
     }
+    $('RestartTiming').onclick=safely(()=>{
+      if(!cues.some(D.isTimed) && pendingSlotStart===null)return;
+      const lyrics=workflow==='slots'?$('Paste').value:cues.map(c=>c.text.replace(/\n/g,'\u2028')).join('\n');
+      // Validate before changing state so malformed text cannot lose intervals.
+      D.alignSlots([],lyrics,duration);
+      stopPreview();removeDrag();remember();
+      workflow='slots';$('Paste').value=lyrics;timingSlots=[];pendingSlotStart=null;
+      markingIndex=-1;selected=0;windowStart=0;wheelGesture=null;active=-1;
+      syncMapping();video.currentTime=0;changed();draw();$('List').scrollTop=0;drawList(true);
+      $('PasteDetails').open=!mapping.lineCount;
+      message('已清空全部标时，歌词保留。播放视频，从第一句重新标记开始和结束；误点可点击「撤销」恢复。');
+    });
     $('ClearTiming').onclick=safely(()=>{
       if(mappingError)throw Error(mappingError);if(!D.isTimed(cues[selected]))return;
       remember();if(workflow==='cues'){workflow='slots';timingSlots=slotsFrom(cues);$('Paste').value=cues.map(c=>c.text.replace(/\n/g,'\u2028')).join('\n');$('PasteDetails').open=false;}

@@ -196,3 +196,39 @@ test('batch repair updates marked lyric slots without filling unmarked holes',as
   const slots=f.drafts.at(-1).draft.timingSlots;assert.equal(slots[0].end,3);assert.equal(slots[1].start,3);assert.equal(D.isTimed(slots[2]),false);
   f.editor.close();await f.editor.flush();
 });
+
+
+for(const workflow of ['cues','slots'])test(`restart all ${workflow} timing keeps lyrics, clears every interval and is one undo step`,async()=>{
+  const f=fixture();
+  if(workflow==='cues')f.editor.open({videoId:'restart',video:f.video,cues:[{start:10,end:20,text:'One',startLocked:true},{start:30,end:40,text:'Two',endLocked:true}]});
+  else{f.editor.open({videoId:'restart',video:f.video,cues:[]});paste(f,'One\nTwo');mark(f,10,20);mark(f,30,40);}
+  assert.equal(f.$('RestartTiming').disabled,false);await f.$('Play').onclick();
+  f.$('RestartTiming').onclick();assert.equal(f.video.paused,true);assert.equal(f.video.currentTime,0);assert.equal(f.frames.size,0);
+  assert.equal(f.$('Workflow').value,'slots');assert.equal(f.$('Paste').value,'One\nTwo');assert.equal(f.$('RestartTiming').disabled,true);assert.equal(f.$('Apply').disabled,true);
+  assert.match(f.$('MarkSelection').textContent,/第 1 行.*One/);assert.match(f.$('PendingMark').textContent,/听到这一行开始/);
+  await f.editor.flush();const draft=f.drafts.at(-1).draft;assert.deepEqual(draft.timingSlots,[]);assert.ok(draft.cues.every(c=>!D.isTimed(c)));assert.equal(draft.pendingSlotStart,null);
+  f.$('Undo').onclick();assert.equal(f.$('Workflow').value,workflow);assert.equal(f.$('Apply').disabled,false);assert.equal(f.$('Redo').disabled,false);
+  await f.editor.flush();assert.deepEqual(f.drafts.at(-1).draft.cues.map(c=>[c.start,c.end,c.text]),[[10,20,'One'],[30,40,'Two']]);
+  f.$('Redo').onclick();assert.equal(f.$('Apply').disabled,true);assert.equal(f.$('RestartTiming').disabled,true);
+  mark(f,1,3);mark(f,3,5);await f.$('Apply').onclick();assert.deepEqual(f.applied.map(c=>[c.start,c.end,c.text]),[[1,3,'One'],[3,5,'Two']]);await f.editor.flush();
+});
+
+test('restart timing clears a pending start and extra intervals, and survives draft reopen',async()=>{
+  const f=fixture();f.editor.open({videoId:'restart-pending',video:f.video,cues:[]});paste(f,'One\nTwo');mark(f,10,20);f.video.currentTime=30;f.$('SectionMarkStart').onclick();
+  f.$('RestartTiming').onclick();assert.equal(f.$('CancelMark').hidden,true);await f.editor.flush();
+  const draft=f.drafts.at(-1).draft;f.editor.close();await f.editor.flush();f.editor.open({videoId:'restart-pending',video:f.video,cues:[],draft});
+  assert.match(f.$('MarkSelection').textContent,/第 1 行/);assert.equal(f.$('SectionMarkEnd').disabled,true);assert.equal(f.$('RestartTiming').disabled,true);
+  mark(f,1,2);mark(f,3,4);paste(f,'Only one');assert.equal(f.$('MappingIssues').hidden,false);
+  f.$('RestartTiming').onclick();assert.equal(f.$('MappingIssues').hidden,true);assert.match(f.$('Count').textContent,/0 个区间 \/ 1 行/);
+  assert.equal(f.$('Paste').value,'Only one');f.editor.close();await f.editor.flush();
+});
+
+
+test('undoing restart restores multiline lyrics, locked edges and the previous timeline window',async()=>{
+  const f=fixture(),cues=[{start:70,end:80,text:'One\ncontinued',startLocked:true},{start:80,end:90,text:'Two',endLocked:true}];
+  f.editor.open({videoId:'restart-window',video:f.video,cues,draft:{cues,workflow:'cues',span:30,windowStart:60}});
+  f.$('RestartTiming').onclick();assert.equal(f.$('Window').value,'0');assert.equal(f.$('Paste').value,'One\u2028continued\nTwo');
+  f.$('Undo').onclick();assert.equal(f.$('Window').value,'60');assert.equal(f.$('Zoom').value,'30');await f.editor.flush();
+  assert.equal(f.drafts.at(-1).draft.cues[0].text,'One\ncontinued');assert.equal(f.drafts.at(-1).draft.cues[0].startLocked,true);assert.equal(f.drafts.at(-1).draft.cues[1].endLocked,true);
+  f.editor.close();await f.editor.flush();
+});
