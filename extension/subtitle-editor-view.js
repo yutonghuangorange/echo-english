@@ -261,8 +261,8 @@
       if(workflow==='slots'){remember();timingSlots.splice(selected,1);syncMapping();stopPreview();changed();draw();message('已删除时间区间，后续歌词按顺序重新填入。可撤销。');}
       else{const next=D.copy(cues);next.splice(selected,1);commit(next,'已删除这句字幕，可撤销。');}
     });
-    $('Undo').onclick=()=>{if(!history.length)return;future.push(state());restore(history.pop());message('已撤销上一步修改。');};
-    $('Redo').onclick=()=>{if(!future.length)return;history.push(state());restore(future.pop());message('已重做上一步修改。');};
+    $('Undo').onclick=()=>{if(!history.length)return;future.push(state());restore(history.pop());message('已撤销上一步修改，可点击「恢复撤销」找回。');};
+    $('Redo').onclick=()=>{if(!future.length)return;history.push(state());restore(future.pop());message('已恢复刚刚撤销的修改。');};
     for(const edge of ['start','end'])$(edge==='start'?'Start':'End').addEventListener('wheel',safely(event=>wheelEdge(edge,event)),{passive:false});
     $('Start').onchange=safely(()=>updateEdge('start',D.parseTime($('Start').value)));$('End').onchange=safely(()=>updateEdge('end',D.parseTime($('End').value)));
     $('TrimAllOverlaps').onclick=safely(()=>{
